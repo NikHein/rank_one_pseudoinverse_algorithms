@@ -9,8 +9,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 from algorithms import qb_pinv, direct_pseudoinverse_random
+from algorithms import qb_pinv_known_rank, direct_pseudoinverse_random_known_rank
 from qrginv import qrginv
 from soto import soto
+from rsvd import rsvd
 from generate_low_rank_matrix import generate_low_rank_matrix
 
 EPS_ALGO = 1e-8
@@ -42,8 +44,14 @@ PLOT_METHODS = [
     ("qrginv", "qrginv", "d-"),
     ("numpy", r"\texttt{numpy} pinv", "^-"),
     ("soto", "soto", "v-"),
+    ("rsvd", r"rsvd, $q=r+2$", "x-"),
+    ("rsvd_quarter", r"rsvd, $q=\min(m,n)/4$", "+-"),
+    ("direct_known", "Algorithm I, known rank", "s--"),
+    ("qb_known", "Algorithm II, known rank", "o--"),
 ]
+COLORS = {"direct": "C0", "qb": "C1", "qrginv": "C2", "numpy": "C3", "soto": "C4", "rsvd": "C5", "rsvd_quarter": "C6", "direct_known": "C0", "qb_known": "C1"}
 METHOD_KEYS = [k for k, _, _ in PLOT_METHODS]
+RUN_METHODS = METHOD_KEYS
 
 
 def numpy_pinv(A):
@@ -51,10 +59,13 @@ def numpy_pinv(A):
 
 
 def save_npy(filename_base, x_data, y_dict):
-    data = {"x_data": x_data}
+    path = os.path.join(OUT_DIR, f"{filename_base}.npy")
+    data = np.load(path, allow_pickle=True).item() if os.path.exists(path) else {}
+    data["x_data"] = x_data
     data.update(y_dict)
-    np.save(os.path.join(OUT_DIR, f"{filename_base}.npy"), data)
+    np.save(path, data)
     print(f"  Saved {filename_base}.npy")
+    return data
 
 
 def save_fig(fig, name):
@@ -74,13 +85,13 @@ def _time_call(fn, A):
 def main():
     sizes = [5000, 10000, 15000, 20000]
 
-    fig_t, axes_t = plt.subplots(2, 2, figsize=(5.07, 5))
+    fig_t, axes_t = plt.subplots(2, 2, figsize=(5.07, 5.5))
 
     for idx, size in enumerate(sizes):
         print(f"\n  n = {size}")
         row, col = idx // 2, idx % 2
         rank_percentages = np.arange(1, 21, 1)
-        keys = [k for k in METHOD_KEYS if k != "soto" or size == SOTO_SIZE]
+        keys = [k for k in RUN_METHODS if k != "soto" or size == SOTO_SIZE]
 
         times = {k: [] for k in keys}
 
@@ -100,6 +111,10 @@ def main():
                     ("qrginv", lambda A: qrginv(A, tol=RCOND_REF)),
                     ("numpy", numpy_pinv),
                     ("soto", lambda A: soto(A, SOTO_TOL)),
+                    ("rsvd", lambda A, trial=trial: rsvd(A, actual_k + 2, tol=RCOND_REF, seed=trial)),
+                    ("rsvd_quarter", lambda A, trial=trial: rsvd(A, min(A.shape) // 4, tol=RCOND_REF, seed=trial)),
+                    ("direct_known", lambda A, trial=trial: direct_pseudoinverse_random_known_rank(A, actual_k, epsilon=EPS_ALGO, seed=trial)),
+                    ("qb_known", lambda A: qb_pinv_known_rank(A, actual_k, epsilon=EPS_ALGO)),
                 ]
                 for key, fn in methods:
                     if key not in keys:
@@ -114,21 +129,23 @@ def main():
             for k in keys:
                 times[k].append(np.nanmean(trial_t[k]))
 
-        save_npy(f"runtime_vs_rank_n{size}", rank_percentages, {f"{k}_times": v for k, v in times.items()})
+        data = save_npy(f"runtime_vs_rank_n{size}", rank_percentages, {f"{k}_times": v for k, v in times.items()})
 
         ax = axes_t[row, col]
         for key, mlabel, marker in PLOT_METHODS:
-            if key not in keys:
+            if f"{key}_times" not in data:
                 continue
-            ax.semilogy(rank_percentages, times[key], marker, label=mlabel, linewidth=0.7, markersize=2)
+            face = "white" if key.endswith("_known") else COLORS[key]
+            ax.semilogy(rank_percentages, data[f"{key}_times"], marker, color=COLORS[key], markerfacecolor=face, label=mlabel, linewidth=0.7, markersize=2)
         ax.set_title(f"$n = {size}$")
         ax.set_xlabel("Rank (\\%)")
         ax.set_ylabel("CPU Time (second)")
         ax.grid(True, which="both", linestyle="--", linewidth=0.3)
-        ax.legend(loc="lower right")
 
     fig_t.tight_layout(pad=0.5)
-    fig_t.subplots_adjust(hspace=0.4, wspace=0.35)
+    fig_t.subplots_adjust(hspace=0.4, wspace=0.35, bottom=0.17)
+    handles, labels = axes_t[0, 0].get_legend_handles_labels()
+    fig_t.legend(handles, labels, loc="lower center", ncol=3)
     save_fig(fig_t, "combined_runtime_quad")
 
 

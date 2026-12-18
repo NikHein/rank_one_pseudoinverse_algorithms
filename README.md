@@ -1,4 +1,4 @@
-# Python Code for the Numerical Experiments of the Paper "Rank-One Update Algorithms for Fast Pseudoinverse Computation in Large Low-Rank Data Problems"
+## Python Code for the Numerical Experiments of the Paper "Rank-One Update Algorithms for Fast Pseudoinverse Computation in Large Low-Rank Data Problems"
 
 Submitted to the Journal of Computational and Applied Mathematics.
 
@@ -15,7 +15,7 @@ This repository reproduces all numerical experiments of the paper.
 
 The paper presents simple rank-one update algorithms for the Moore–Penrose pseudoinverse whose costs scale with the matrix rank rather than its dimension. They are fast for low-rank matrices. Algorithm II is accurate and robust throughout; Algorithm I is the fastest at low rank. Typical uses are time-critical low-rank pseudoinverse computations such as reduced-order modeling and dynamic mode decomposition.
 
-`algorithms.py` contains the two proposed algorithms; `qrginv.py` and `soto.py` are the reference methods used for comparison, together with `numpy.linalg.pinv` (NumPy 2.5.2).
+`algorithms.py` contains the two proposed algorithms and their versions with known rank; `qrginv.py`, `soto.py` and `rsvd.py` (randomized SVD, `torch.svd_lowrank`, PyTorch 2.15.0, CPU-only build) are the reference methods used for comparison, together with `numpy.linalg.pinv` (NumPy 2.5.2).
 
 Supporting modules:
 
